@@ -9,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: python3 init_env.py
       - run: docker compose up --build --wait
       - run: docker compose exec -T api python -m pytest -q -p no:cacheprovider
