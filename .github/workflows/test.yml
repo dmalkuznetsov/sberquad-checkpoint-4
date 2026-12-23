@@ -1,0 +1,22 @@
+name: Проверка сервиса
+on: [pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 init_env.py
+      - run: docker compose up --build --wait
+      - run: docker compose exec -T api python -m pytest -q -p no:cacheprovider
+      - name: Проверить ответ сервиса с PostgreSQL
+        run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/forward -H "Content-Type: application/json" -d '{"question":"Где умер Рафаэль Санти?"}'
+          curl -fsS http://localhost:8000/history | grep -q 'Место'
+      - if: failure()
+        run: docker compose logs
