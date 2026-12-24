@@ -1,3 +1,73 @@
 # Чекпоинт 4 - Сервис на FastAPI 
 
 Индивидуальная работа, группа- BASE
+
+## Запуск
+
+Нужны Git, Docker с Compose и Python 3 для создания файла с паролями.
+
+```bash
+git clone --branch checkpoint-4 https://github.com/dmalkuznetsov/sberquad-checkpoint-4.git
+cd sberquad-checkpoint-4
+python3 init_env.py
+docker compose up --build -d --wait
+```
+При запуске Alembic создаёт таблицы в PostgreSQL, а сервис обучает модели.
+
+Откройте [Swagger UI](http://localhost:8000/docs). Для проверки готовности есть
+[GET /health](http://localhost:8000/health), для описания сервиса — [GET /info](http://localhost:8000/info).
+
+## Пример
+
+```bash
+curl -X POST http://localhost:8000/forward \
+  -H "Content-Type: application/json" \
+  -d '{"question":"Где умер Рафаэль Санти?"}'
+```
+
+Модель вернёт класс «Место» в поле `label`. Вероятность этого класса
+в поле `confidence` будет около 0,83. Сервис также вернёт номер и время записи.
+
+```bash
+curl -G http://localhost:8000/history --data-urlencode "label=Место" -d "limit=5" -d "offset=0"
+```
+
+`limit` задаёт размер страницы, `offset` — сколько записей пропустить.
+Одну запись можно открыть по её номеру, например `GET /history/1`.
+
+## Модели
+
+В `questions.csv` есть 2 000 вопросов SberQuAD с разметкой из чекпоинта 3.
+Вопросы из одного контекста попали в одну часть выборки. Для обучения взято
+1 429 вопросов, для проверки — 285, для итогового теста — 286.
+
+Обе модели используют логистическую регрессию. Первая считает слова (BoW),
+вторая учитывает их редкость (TF-IDF). При локальной проверке Macro-F1 составил
+0,758 для BoW и 0,701 для TF-IDF.
+По умолчанию выбран BoW. На тесте он верно определил тип 243 из 286 вопросов.
+
+| Запрос | Что покажет |
+| --- | --- |
+| `GET /experiments` | Номера моделей, параметры и версию данных |
+| `GET /experiments/1/metrics` | Метрики первой модели на проверочной выборке |
+| `GET /models/compare?metric=accuracy` | Сравнение моделей по доле верных ответов |
+
+Чтобы попробовать TF-IDF, добавьте в JSON для `/forward` поле `"experiment_id": 2`.
+
+## Действия с токеном
+
+1. В [Swagger UI](http://localhost:8000/docs) откройте `POST /token` и нажмите **Try it out**.
+2. Введите в `username` и `password` значения `ADMIN_USER` и `ADMIN_PASSWORD` из `.env`. Нажмите **Execute**.
+3. Скопируйте значение `access_token` без кавычек в **Authorize**. Токен действует 30 минут.
+
+Теперь `POST /experiments` с телом `{"method":"BoW","c":0.5}` обучит новую модель.
+Её номер можно использовать в `/forward`. Запрос `DELETE /history` удалит всю историю вопросов.
+
+## Тесты и остановка
+
+```bash
+docker compose exec api python -m pytest -q -p no:cacheprovider
+docker compose down
+```
+
+Тесты используют отдельную временную базу. При остановке контейнеров история сохраняется.
